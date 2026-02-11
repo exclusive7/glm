@@ -1,0 +1,226 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Trading settings
+  tradingEnabled Boolean @default(false)
+  apiKey         String?
+  apiSecret      String?
+  paperTrading   Boolean @default(true)
+  
+  // Relations
+  trades         Trade[]
+  coinSettings   CoinSetting[]
+  strategies     Strategy[]
+  positions      Position[]
+  globalSettings GlobalSettings[]
+}
+
+model Position {
+  id            String   @id @default(cuid())
+  userId        String
+  coinId        String
+  symbol        String
+  side          String   // BUY or SELL
+  quantity      Float
+  entryPrice    Float
+  currentPrice  Float
+  pnl           Float
+  pnlPercent    Float
+  isPaper       Boolean  @default(true)
+  openedAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  // Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GlobalSettings {
+  id            String   @id @default(cuid())
+  userId        String
+  paperTrading  Boolean  @default(true)
+  tradeTopNEnabled Boolean @default(false)
+  tradeTopN     Int      @default(20)
+  defaultAllocation Float  @default(1000)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Coin {
+  id             String   @id @default(cuid())
+  symbol         String   @unique
+  name           String
+  icon           String?
+  currentPrice   Float?
+  marketCap      Float?
+  volume24h      Float?
+  change24h      Float?
+  rank           Int?
+  lastUpdated    DateTime @updatedAt
+  
+  // Relations
+  trades         Trade[]
+  signals        Signal[]
+  coinSettings   CoinSetting[]
+  priceHistory   PriceHistory[]
+  technicalData  TechnicalData[]
+}
+
+model Trade {
+  id            String   @id @default(cuid())
+  userId        String
+  coinId        String
+  strategyId    String?
+  type          TradeType
+  quantity      Float
+  price         Float
+  total         Float
+  fee           Float?
+  status        TradeStatus @default(PENDING)
+  isPaperTrade  Boolean @default(true)
+  createdAt     DateTime @default(now())
+  executedAt    DateTime?
+  closedAt      DateTime?
+  
+  // Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin          Coin       @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  strategy      Strategy?  @relation(fields: [strategyId], references: [id])
+}
+
+model Signal {
+  id            String   @id @default(cuid())
+  coinId        String
+  type          SignalType
+  strength      Float    // 0-100 confidence level
+  price         Float
+  reason        String?  // e.g., "RSI oversold", "MA crossover"
+  createdAt     DateTime @default(now())
+  expiresAt     DateTime?
+  isExecuted    Boolean  @default(false)
+  
+  // Relations
+  coin          Coin       @relation(fields: [coinId], references: [id], onDelete: Cascade)
+}
+
+model CoinSetting {
+  id            String   @id @default(cuid())
+  userId        String
+  coinId        String
+  autoTrading   Boolean  @default(false)
+  allocation    Float?   // Amount allocated for trading this coin
+  strategyId    String?
+  customParams  String?  // JSON string for custom strategy parameters
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin          Coin       @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  strategy      Strategy?  @relation(fields: [strategyId], references: [id])
+  
+  @@unique([userId, coinId])
+}
+
+model Strategy {
+  id            String   @id @default(cuid())
+  userId        String
+  name          String
+  description   String?
+  type          String   // e.g., "RSI", "MA Crossover", "MACD"
+  parameters    String   // JSON string of strategy parameters
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades        Trade[]
+  coinSettings  CoinSetting[]
+}
+
+model PriceHistory {
+  id            String   @id @default(cuid())
+  coinId        String
+  timestamp     DateTime
+  open          Float
+  high          Float
+  low           Float
+  close         Float
+  volume        Float
+  
+  // Relations
+  coin          Coin       @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  
+  @@unique([coinId, timestamp])
+}
+
+model TechnicalData {
+  id            String   @id @default(cuid())
+  coinId        String
+  timestamp     DateTime
+  rsi           Float?
+  macd          Float?
+  macdSignal    Float?
+  macdHistogram Float?
+  ma50          Float?
+  ma200         Float?
+  bollingerUpper Float?
+  bollingerLower Float?
+  
+  // Relations
+  coin          Coin       @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  
+  @@unique([coinId, timestamp])
+}
+
+model MarketData {
+  id            String   @id @default(cuid())
+  timestamp     DateTime @default(now())
+  totalMarketCap Float?
+  total2MarketCap Float? // Excluding BTC
+  total3MarketCap Float? // Excluding BTC and ETH
+  btcDominance  Float?
+  ethDominance  Float?
+  fearGreedIndex Int?
+  averageRsiTop100 Float?
+  altseasonIndex Float?
+}
+
+enum TradeType {
+  BUY
+  SELL
+}
+
+enum TradeStatus {
+  PENDING
+  EXECUTED
+  CANCELLED
+  FAILED
+}
+
+enum SignalType {
+  BUY
+  SELL
+}
